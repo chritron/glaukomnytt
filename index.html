@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glaukomnytt</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column of very large type; every section is a block with its own read-aloud button; a fixed player bar appears only while reading. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --ink: #0d1117;
+  --muted: #3a4452;
+  --accent: #0a3a8c;
+  --on-accent: #ffffff;
+  --mark: #ffe58a;
+  --line: #0d1117;
+  --font: "Atkinson Hyperlegible", Verdana, "DejaVu Sans", Arial, sans-serif;
+  --size: 21px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #05070a; --surface: #10151c; --ink: #ffffff; --muted: #d5dbe3;
+    --accent: #ffd84a; --on-accent: #05070a; --mark: #5a4a00; --line: #ffffff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #05070a; --surface: #10151c; --ink: #ffffff; --muted: #d5dbe3;
+  --accent: #ffd84a; --on-accent: #05070a; --mark: #5a4a00; --line: #ffffff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { font-size: var(--size); }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.55; }
+main { max-width: 34rem; margin: 0 auto; padding: 1rem 16px 7rem; display: flex; flex-direction: column; gap: 1.4rem; }
+h1 { font-size: 1.4rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; hyphens: auto; }
+h2 { font-size: 1.3rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; hyphens: auto; }
+p { margin: 0; overflow-wrap: anywhere; }
+.byline { color: var(--muted); }
+header { display: flex; flex-direction: column; gap: .8rem; }
+.tools { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+button {
+  font: inherit; font-weight: 700; color: var(--on-accent); background: var(--accent);
+  border: 3px solid var(--accent); border-radius: 12px; padding: .65rem 1rem; min-height: 3rem; cursor: pointer;
+}
+button.quiet { background: var(--surface); color: var(--ink); border-color: var(--line); min-width: 3.4rem; }
+button:focus-visible, a:focus-visible { outline: 4px solid var(--accent); outline-offset: 3px; }
+button.big { width: 100%; font-size: 1.15rem; padding: .9rem 1rem; }
+section { background: var(--surface); border: 2px solid var(--line); border-radius: 14px; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; }
+section.news { border-width: 4px; }
+ul { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: .8rem; }
+.card { border-top: 2px solid var(--line); padding-top: .8rem; display: flex; flex-direction: column; gap: .5rem; }
+.card .ct { font-weight: 700; font-size: 1.1rem; }
+.lab { font-weight: 700; }
+a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-weight: 700; }
+.now { background: var(--mark); border-radius: 6px; box-shadow: 0 0 0 6px var(--mark); }
+#player {
+  position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 3px solid var(--line);
+  padding: .7rem 16px calc(.7rem + env(safe-area-inset-bottom, 0px)); display: none; gap: .6rem; justify-content: center;
+}
+#player.on { display: flex; }
+#player button { flex: 1; max-width: 16rem; }
+#note { color: var(--muted); }
+#lock { background: var(--surface); border: 4px solid var(--line); border-radius: 14px; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; }
+#lock[hidden] { display: none; }
+#pw { font: inherit; font-size: 1.3rem; padding: .7rem; border: 3px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); width: 100%; }
+#lockMsg { background: var(--mark); border: 3px solid var(--line); border-radius: 12px; padding: .7rem .8rem; font-weight: 700; }
+button:disabled { opacity: .55; cursor: default; }
+#status { background: var(--mark); border: 3px solid var(--line); border-radius: 12px; padding: .7rem .8rem; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<main id="main">
+  <header>
+    <h1 id="title">Glaukomnytt</h1>
+    <p class="byline" id="byline">Henter ukens oppdatering …</p>
+    <button class="big" id="readNews" type="button" hidden>▶ Les opp ukens nyheter</button>
+    <p id="status" role="status" hidden></p>
+    <div class="tools">
+      <span id="sizeLabel">Tekststørrelse</span>
+      <button class="quiet" id="smaller" type="button" aria-label="Mindre tekst">A−</button>
+      <button class="quiet" id="larger" type="button" aria-label="Større tekst">A+</button>
+    </div>
+    <p id="note" hidden></p>
+  </header>
+  <form id="lock" hidden>
+    <h2>Siden er låst</h2>
+    <label for="pw">Skriv passordet du har fått, og trykk Åpne.</label>
+    <input id="pw" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <button class="big" type="submit">Åpne</button>
+    <p id="lockMsg" role="status" hidden></p>
+  </form>
+  <div id="content" style="display:contents"></div>
+</main>
+<div id="player" role="region" aria-label="Opplesing">
+  <button id="pause" type="button">⏸ Pause</button>
+  <button id="stop" type="button">⏹ Stopp</button>
+</div>
+<script>
+// ---------- text size (one viewer's convenience) ----------
+const root = document.documentElement;
+let size = 21;
+try { size = +localStorage.getItem('gn-size') || 21; } catch (e) {}
+const setSize = s => { size = Math.min(34, Math.max(17, s)); root.style.setProperty('--size', size + 'px'); try { localStorage.setItem('gn-size', size); } catch (e) {} };
+setSize(size);
+document.getElementById('smaller').onclick = () => setSize(size - 2);
+document.getElementById('larger').onclick = () => setSize(size + 2);
+
+// ---------- markdown (the doc's export) -> DOM ----------
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const unesc = s => s.replace(/\\([.*_#@|\-])/g, '$1');
+// inline: **bold** and [text](https://…) only; everything else is plain text
+function inline(parent, src) {
+  const re = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g; let last = 0, m;
+  src = unesc(src);
+  while ((m = re.exec(src))) {
+    if (m.index > last) parent.append(src.slice(last, m.index));
+    if (m[1] != null) parent.append(el('strong', '', m[1]));
+    else if (/^https:\/\//.test(m[3])) { const a = el('a', '', m[2]); a.href = m[3]; a.rel = 'noopener'; parent.append(a); }
+    else parent.append(m[2]);
+    last = re.lastIndex;
+  }
+  if (last < src.length) parent.append(src.slice(last));
+  return parent;
+}
+const plain = s => unesc(s).replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+const cells = l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim());
+const SOURCE = /^(kilde|kilder|source)$/i;
+
+let lineNo = 0, secNo = 0;
+const speakable = (node, text) => { node.id = 'l' + (++lineNo); node.dataset.say = text; return node; };
+
+function render(md) {
+  const content = document.getElementById('content');
+  const lines = md.split('\n'); let i = 0, sec = null, seenH1 = false;
+  const into = () => sec || content;
+  while (i < lines.length) {
+    const l = lines[i]; let m;
+    if (!l.trim()) { i++; continue; }
+    if ((m = l.match(/^#\s+(.*)/))) { document.getElementById('title').textContent = plain(m[1]); seenH1 = true; i++; continue; }
+    if ((m = l.match(/^#{2,3}\s+(.*)/))) {
+      sec = el('section'); const t = plain(m[1]);
+      if (/^siste/i.test(t)) { sec.classList.add('news'); sec.id = 'nyheter'; }
+      sec.append(speakable(el('h2', '', t), t + '.'));
+      sec.dataset.idx = secNo++;
+      const b = el('button', 'quiet', '▶ Les opp dette avsnittet'); b.type = 'button'; b.dataset.read = '1';
+      sec.append(b); content.append(sec); i++; continue;
+    }
+    if (l.startsWith('|')) {
+      const head = cells(l); i += 2;
+      while (i < lines.length && lines[i].startsWith('|')) {
+        const c = cells(lines[i++]); const card = el('div', 'card'); const say = [plain(c[0]) + '.'];
+        card.append(inline(el('p', 'ct'), c[0]));
+        for (let k = 1; k < c.length; k++) {
+          if (!c[k]) continue; const p = el('p');
+          if (head.length > 2) { p.append(el('span', 'lab', plain(head[k]) + ': ')); }
+          inline(p, c[k]); card.append(p);
+          if (!SOURCE.test(plain(head[k] || ''))) say.push((head.length > 2 ? plain(head[k]) + ': ' : '') + plain(c[k]));
+        }
+        into().append(speakable(card, say.join(' ')));
+      }
+      continue;
+    }
+    if (/^[-*]\s+/.test(l)) {
+      const ul = el('ul');
+      while (i < lines.length && /^[-*]\s+/.test(lines[i])) { const t = lines[i++].replace(/^[-*]\s+/, ''); ul.append(speakable(inline(el('li'), t), plain(t))); }
+      into().append(ul); continue;
+    }
+    if (seenH1 && !sec) { document.getElementById('byline').textContent = 'Oppdatert ' + plain(l).replace(/\s*·.*$/, ''); i++; continue; }
+    into().append(speakable(inline(el('p'), l), plain(l))); i++;
+  }
+  const news = document.getElementById('nyheter'); if (news) content.prepend(news); // this week's news first
+}
+
+// ---------- read aloud: one Norwegian recording (audio/<n>.mp3) per section ----------
+const player = document.getElementById('player'), pauseBtn = document.getElementById('pause'), statusEl = document.getElementById('status');
+const audio = new Audio(); audio.preload = 'none';
+let current = null; const urls = {};
+const say = msg => { statusEl.hidden = !msg; statusEl.textContent = msg || ''; if (msg) statusEl.scrollIntoView({ block: 'center' }); };
+const ended = () => { player.classList.remove('on'); pauseBtn.textContent = '⏸ Pause'; if (current) current.classList.remove('now'); current = null; };
+function read(sec) {
+  say(''); if (current) current.classList.remove('now');
+  current = sec.querySelector('h2'); current.classList.add('now'); sec.scrollIntoView({ block: 'start' });
+  const url = urls[sec.dataset.idx];
+  if (!url) { current.classList.remove('now'); current = null; return say('Lyden lastes fortsatt. Vent litt og prøv igjen.'); }
+  audio.src = url;
+  player.classList.add('on'); pauseBtn.textContent = '⏸ Pause';
+  audio.play().catch(() => { ended(); say('Lydopptaket kunne ikke spilles av. Sjekk at lyden på telefonen er på, og prøv igjen.'); });
+}
+audio.addEventListener('ended', ended);
+audio.addEventListener('error', () => { if (current) { ended(); say('Lydopptaket kunne ikke hentes. Sjekk nettforbindelsen og prøv igjen.'); } });
+document.getElementById('stop').onclick = () => { audio.pause(); audio.removeAttribute('src'); ended(); };
+pauseBtn.onclick = () => { if (audio.paused) { audio.play().catch(() => {}); pauseBtn.textContent = '⏸ Pause'; } else { audio.pause(); pauseBtn.textContent = '▶ Fortsett'; } };
+function enableReading() {
+  document.querySelectorAll('[data-read]').forEach(b => { b.onclick = () => read(b.parentElement); });
+  const news = document.getElementById('nyheter'), rn = document.getElementById('readNews');
+  if (news) rn.onclick = () => read(news); else rn.hidden = true;
+}
+
+// ---------- unlock and load (content is AES-GCM encrypted; key = PBKDF2(password)) ----------
+const SALT = 'glaukomnytt-v1', ITER = 600000;   // must match tools/build_audio.py
+const lock = document.getElementById('lock'), lockMsg = document.getElementById('lockMsg'), byline = document.getElementById('byline');
+const b64 = s => Uint8Array.from(atob(s.trim()), c => c.charCodeAt(0));
+async function keyFromPassword(pw) {
+  const raw = new TextEncoder().encode(pw.toLowerCase().replace(/\s+/g, ''));
+  const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(SALT), iterations: ITER }, base, 256));
+}
+async function open(path, keyBytes) {
+  const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw new Error('net');
+  const data = b64(await r.text());
+  const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+  try { return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12)); }
+  catch (e) { throw new Error('key'); }
+}
+async function unlock(keyBytes) {
+  const md = new TextDecoder().decode(await open('doc.enc.txt', keyBytes));
+  lock.hidden = true; render(md); enableReading();
+  document.getElementById('readNews').hidden = !document.getElementById('nyheter');
+  // Decrypt the recordings ahead of time so a tap can start playback at once (phones require that).
+  const secs = [...document.querySelectorAll('section[data-idx]')].sort((a, b) => (b.id === 'nyheter') - (a.id === 'nyheter'));
+  for (const sec of secs) {
+    try { urls[sec.dataset.idx] = URL.createObjectURL(new Blob([await open('audio/' + sec.dataset.idx + '.enc.txt', keyBytes)], { type: 'audio/mpeg' })); } catch (e) {}
+  }
+}
+function askPassword(msg) {
+  byline.textContent = 'Denne siden er beskyttet med passord.';
+  lock.hidden = false; lockMsg.hidden = !msg; lockMsg.textContent = msg || '';
+}
+lock.addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = lock.querySelector('button'); btn.disabled = true; lockMsg.hidden = false; lockMsg.textContent = 'Åpner …';
+  try {
+    const k = await keyFromPassword(document.getElementById('pw').value);
+    await unlock(k);
+    try { localStorage.setItem('gn-key', btoa(String.fromCharCode(...k))); } catch (e) {}
+  } catch (err) {
+    askPassword(err.message === 'key' ? 'Feil passord. Prøv igjen.' : 'Kunne ikke hente siden. Sjekk nettforbindelsen og prøv igjen.');
+  }
+  btn.disabled = false;
+});
+(async () => {
+  if (!(window.crypto && crypto.subtle)) { byline.textContent = 'Denne nettleseren kan ikke åpne den låste siden. Prøv en nyere nettleser.'; return; }
+  let saved = null; try { saved = localStorage.getItem('gn-key'); } catch (e) {}
+  if (saved) { try { await unlock(b64(saved)); return; } catch (e) { if (e.message !== 'key') { byline.textContent = 'Kunne ikke hente ukens oppdatering. Prøv å laste siden på nytt.'; return; } try { localStorage.removeItem('gn-key'); } catch (x) {} } }
+  askPassword('');
+})();
+</script>
+</body>
+</html>
