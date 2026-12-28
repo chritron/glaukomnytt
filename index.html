@@ -6,7 +6,7 @@
 <title>Glaukomnytt</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* Layout idea: one narrow column of very large type; every section is a block with its own read-aloud button; a fixed player bar appears only while reading. */
 :root {
@@ -213,8 +213,13 @@ async function keyFromPassword(pw) {
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(SALT), iterations: ITER }, base, 256));
 }
 async function open(path, keyBytes) {
-  const r = await fetch(path, { cache: 'no-store' }); if (!r.ok) throw new Error('net');
-  const data = b64(await r.text());
+  // Give up on a stalled connection instead of waiting for ever; 'no-cache' lets the phone reuse unchanged files.
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), path.startsWith('audio/') ? 120000 : 25000);
+  let data;
+  try {
+    const r = await fetch(path, { cache: 'no-cache', signal: ac.signal }); if (!r.ok) throw new Error('net');
+    data = b64(await r.text());
+  } catch (e) { throw new Error('net'); } finally { clearTimeout(timer); }
   const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
   try { return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12)); }
   catch (e) { throw new Error('key'); }
@@ -228,6 +233,11 @@ async function unlock(keyBytes) {
   for (const sec of secs) {
     try { urls[sec.dataset.idx] = URL.createObjectURL(new Blob([await open('audio/' + sec.dataset.idx + '.enc.txt', keyBytes)], { type: 'audio/mpeg' })); } catch (e) {}
   }
+}
+function loadFailed() {
+  byline.textContent = 'Kunne ikke hente ukens oppdatering. Sjekk nettforbindelsen.';
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Prøv igjen'; b.style.marginLeft = '.6em';
+  b.onclick = () => location.reload(); byline.append(' ', b);
 }
 function askPassword(msg) {
   byline.textContent = 'Denne siden er beskyttet med passord.';
@@ -248,7 +258,7 @@ lock.addEventListener('submit', async e => {
 (async () => {
   if (!(window.crypto && crypto.subtle)) { byline.textContent = 'Denne nettleseren kan ikke åpne den låste siden. Prøv en nyere nettleser.'; return; }
   let saved = null; try { saved = localStorage.getItem('gn-key'); } catch (e) {}
-  if (saved) { try { await unlock(b64(saved)); return; } catch (e) { if (e.message !== 'key') { byline.textContent = 'Kunne ikke hente ukens oppdatering. Prøv å laste siden på nytt.'; return; } try { localStorage.removeItem('gn-key'); } catch (x) {} } }
+  if (saved) { try { await unlock(b64(saved)); return; } catch (e) { if (e.message !== 'key') { loadFailed(); return; } try { localStorage.removeItem('gn-key'); } catch (x) {} } }
   askPassword('');
 })();
 </script>
